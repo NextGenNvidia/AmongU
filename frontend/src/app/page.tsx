@@ -59,7 +59,7 @@ export default function PermanentShutdownPage() {
           {/* Action Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1 text-left">
             <a
-              href="https://nextgen-supercomputing.com"
+              href="https://nextgen-supercomputing.in"
               target="_blank"
               rel="noopener noreferrer"
               className="group bg-black/60 hover:bg-cyan-950/30 border border-gray-800 hover:border-crew-cyan/60 rounded-2xl p-4 transition-all flex flex-col justify-between gap-2"
@@ -73,7 +73,7 @@ export default function PermanentShutdownPage() {
                 </span>
               </div>
               <p className="text-sm font-bold text-white group-hover:text-crew-cyan transition-colors truncate">
-                nextgen-supercomputing.com
+                nextgen-supercomputing.in
               </p>
               <p className="text-xs text-gray-400">
                 Discover upcoming hackathons, projects, and club updates.
@@ -104,12 +104,12 @@ export default function PermanentShutdownPage() {
           {/* Primary CTA + Footer */}
           <div className="pt-2 space-y-4">
             <a
-              href="https://nextgen-supercomputing.com"
+              href="https://nextgen-supercomputing.in"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-7 py-3 rounded-full bg-crew-cyan hover:bg-cyan-300 text-black font-display text-sm sm:text-base tracking-wide transition-all shadow-[0_0_25px_rgba(56,254,220,0.25)] hover:scale-[1.02]"
             >
-              <span>Visit nextgen-supercomputing.com</span>
+              <span>Visit nextgen-supercomputing.in</span>
               <span>↗</span>
             </a>
 
