@@ -82,6 +82,7 @@ export interface RefundRequestRecord {
   upiId: string;
   reason: string;
   screenshotUrl?: string;
+  hasScreenshot?: boolean;
   status: 'pending' | 'approved' | 'rejected';
   rejectionReason?: string;
   adminNotes?: string;

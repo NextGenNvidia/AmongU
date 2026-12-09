@@ -167,7 +167,36 @@ export const getAllRefundRequests = async (req: Request, res: Response): Promise
       ];
     }
 
-    const refunds = await RefundRequest.find(filter).sort({ createdAt: -1 });
+    // Exclude heavy Base64 screenshotUrl from list payload to prevent timeouts
+    const refunds = await RefundRequest.aggregate([
+      { $match: filter },
+      { $sort: { createdAt: -1 } },
+      {
+        $project: {
+          userId: 1,
+          firebaseUid: 1,
+          registrationId: 1,
+          name: 1,
+          email: 1,
+          phone: 1,
+          collegeId: 1,
+          amount: 1,
+          paymentId: 1,
+          upiId: 1,
+          reason: 1,
+          status: 1,
+          rejectionReason: 1,
+          adminNotes: 1,
+          reviewedAt: 1,
+          reviewedBy: 1,
+          createdAt: 1,
+          updatedAt: 1,
+          hasScreenshot: {
+            $ne: [{ $ifNull: ['$screenshotUrl', ''] }, ''],
+          },
+        },
+      },
+    ]);
 
     // Aggregate counts
     const [totalCount, pendingCount, approvedCount, rejectedCount] = await Promise.all([
@@ -177,20 +206,44 @@ export const getAllRefundRequests = async (req: Request, res: Response): Promise
       RefundRequest.countDocuments({ status: 'rejected' }),
     ]);
 
+    const counts = {
+      total: totalCount,
+      pending: pendingCount,
+      approved: approvedCount,
+      rejected: rejectedCount,
+    };
+
     res.status(200).json({
       success: true,
       count: refunds.length,
-      stats: {
-        total: totalCount,
-        pending: pendingCount,
-        approved: approvedCount,
-        rejected: rejectedCount,
-      },
+      total: totalCount,
+      counts,
+      stats: counts,
       refunds,
     });
   } catch (error: any) {
     console.error('Admin Get Refunds Error:', error);
     res.status(500).json({ success: false, message: error?.message || 'Error fetching refunds' });
+  }
+};
+
+export const getRefundScreenshot = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const record = await RefundRequest.findById(id).select('screenshotUrl');
+
+    if (!record) {
+      res.status(404).json({ success: false, message: 'Refund request not found' });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      screenshotUrl: record.screenshotUrl || null,
+    });
+  } catch (error: any) {
+    console.error('Admin Get Refund Screenshot Error:', error);
+    res.status(500).json({ success: false, message: error?.message || 'Error fetching refund screenshot' });
   }
 };
 

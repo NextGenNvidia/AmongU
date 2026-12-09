@@ -166,6 +166,14 @@ export const adminService = {
     return res.data;
   },
 
+  getRefundScreenshot: async (id: string): Promise<{
+    success: boolean;
+    screenshotUrl: string | null;
+  }> => {
+    const res = await apiClient.get(`/admin/refunds/${id}/screenshot`, { timeout: 30000 });
+    return res.data;
+  },
+
   updateRefundStatus: async (
     id: string,
     data: { status: 'approved' | 'rejected'; rejectionReason?: string; adminNotes?: string }

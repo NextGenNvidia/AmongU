@@ -24,6 +24,7 @@ import {
 } from '../controllers/announcement.controller';
 import {
   getAllRefundRequests,
+  getRefundScreenshot,
   updateRefundStatus,
 } from '../controllers/refund.controller';
 import { verifyAuth } from '../middlewares/auth';
@@ -86,6 +87,7 @@ router.delete('/announcements/:id', deleteAnnouncement);
 
 // Cadet Refund Requests Management
 router.get('/refunds', getAllRefundRequests);
+router.get('/refunds/:id/screenshot', getRefundScreenshot);
 router.patch('/refunds/:id/status', updateRefundStatus);
 
 export default router;

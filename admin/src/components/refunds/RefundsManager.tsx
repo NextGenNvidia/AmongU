@@ -14,6 +14,9 @@ export default function RefundsManager() {
 
   // Modals state
   const [previewScreenshot, setPreviewScreenshot] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [loadingScreenshot, setLoadingScreenshot] = useState(false);
+  const [screenshotError, setScreenshotError] = useState<string | null>(null);
   const [actionTarget, setActionTarget] = useState<RefundRequestRecord | null>(null);
   const [actionType, setActionType] = useState<'approve' | 'reject' | null>(null);
   const [adminNote, setAdminNote] = useState('');
@@ -48,6 +51,31 @@ export default function RefundsManager() {
     navigator.clipboard.writeText(upiId);
     setCopiedUpi(upiId);
     setTimeout(() => setCopiedUpi(null), 2000);
+  };
+
+  const handleViewScreenshot = async (record: RefundRequestRecord) => {
+    setPreviewOpen(true);
+    setScreenshotError(null);
+    if (record.screenshotUrl) {
+      setPreviewScreenshot(record.screenshotUrl);
+      setLoadingScreenshot(false);
+      return;
+    }
+
+    try {
+      setPreviewScreenshot(null);
+      setLoadingScreenshot(true);
+      const res = await adminService.getRefundScreenshot(record._id);
+      if (res?.success && res.screenshotUrl) {
+        setPreviewScreenshot(res.screenshotUrl);
+      } else {
+        setScreenshotError('Screenshot not found.');
+      }
+    } catch (err: any) {
+      setScreenshotError(err?.response?.data?.message || err?.message || 'Failed to load screenshot');
+    } finally {
+      setLoadingScreenshot(false);
+    }
   };
 
   const openApproveModal = (record: RefundRequestRecord) => {
@@ -349,20 +377,13 @@ export default function RefundsManager() {
 
                     {/* Screenshot Proof */}
                     <td className="py-3.5 px-4">
-                      {refund.screenshotUrl ? (
+                      {refund.hasScreenshot || refund.screenshotUrl ? (
                         <button
-                          onClick={() => setPreviewScreenshot(refund.screenshotUrl || null)}
-                          className="group relative block w-14 h-14 rounded-lg overflow-hidden border border-gray-700 hover:border-crew-cyan transition-all"
+                          onClick={() => handleViewScreenshot(refund)}
+                          className="bg-gray-900 hover:bg-gray-800 text-crew-cyan border border-crew-cyan/40 hover:border-crew-cyan px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={refund.screenshotUrl}
-                            alt="Payment Proof"
-                            className="w-full h-full object-cover group-hover:scale-110 transition-transform"
-                          />
-                          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center text-[10px] text-white font-bold">
-                            View
-                          </div>
+                          <span>🖼️</span>
+                          <span>View Proof</span>
                         </button>
                       ) : (
                         <span className="text-gray-600 text-[11px]">No image</span>
@@ -435,21 +456,36 @@ export default function RefundsManager() {
       </div>
 
       {/* Image Preview Modal */}
-      {previewScreenshot && (
+      {previewOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
           <div className="relative max-w-3xl w-full max-h-[90vh] flex flex-col items-center">
             <button
-              onClick={() => setPreviewScreenshot(null)}
-              className="absolute -top-10 right-0 text-white bg-gray-800 hover:bg-crew-red px-3 py-1 rounded-full text-xs font-mono font-bold"
+              onClick={() => {
+                setPreviewOpen(false);
+                setPreviewScreenshot(null);
+                setScreenshotError(null);
+              }}
+              className="absolute -top-10 right-0 text-white bg-gray-800 hover:bg-crew-red px-3 py-1 rounded-full text-xs font-mono font-bold cursor-pointer"
             >
               ✕ CLOSE
             </button>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={previewScreenshot}
-              alt="Payment Proof Full"
-              className="max-h-[82vh] w-auto object-contain rounded-xl border-2 border-gray-700 shadow-2xl"
-            />
+            {loadingScreenshot ? (
+              <div className="bg-gray-900 border border-gray-700 rounded-2xl p-10 text-center space-y-3">
+                <div className="w-8 h-8 border-2 border-crew-cyan border-t-transparent rounded-full animate-spin mx-auto" />
+                <p className="text-xs font-mono text-gray-300">Loading payment proof...</p>
+              </div>
+            ) : screenshotError ? (
+              <div className="bg-red-950/80 border border-crew-red rounded-2xl p-6 text-xs font-mono text-red-200">
+                ⚠️ {screenshotError}
+              </div>
+            ) : previewScreenshot ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={previewScreenshot}
+                alt="Payment Proof Full"
+                className="max-h-[82vh] w-auto object-contain rounded-xl border-2 border-gray-700 shadow-2xl"
+              />
+            ) : null}
           </div>
         </div>
       )}
