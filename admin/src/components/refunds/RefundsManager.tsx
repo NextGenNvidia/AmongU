@@ -14,9 +14,12 @@ export default function RefundsManager() {
 
   // Modals state
   const [previewScreenshot, setPreviewScreenshot] = useState<string | null>(null);
+  const [previewDownloadUrl, setPreviewDownloadUrl] = useState<string | null>(null);
+  const [previewFileName, setPreviewFileName] = useState<string>('payment-proof.jpg');
   const [previewOpen, setPreviewOpen] = useState(false);
   const [loadingScreenshot, setLoadingScreenshot] = useState(false);
   const [screenshotError, setScreenshotError] = useState<string | null>(null);
+  const [imgError, setImgError] = useState(false);
   const [actionTarget, setActionTarget] = useState<RefundRequestRecord | null>(null);
   const [actionType, setActionType] = useState<'approve' | 'reject' | null>(null);
   const [adminNote, setAdminNote] = useState('');
@@ -53,21 +56,91 @@ export default function RefundsManager() {
     setTimeout(() => setCopiedUpi(null), 2000);
   };
 
+  const dataUrlToBlob = (dataUrl: string): Blob => {
+    const [header, base64Data] = dataUrl.split(',');
+    const mimeMatch = header.match(/data:([^;]+);/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+    const binary = atob(base64Data);
+    const len = binary.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  };
+
+  const closePreviewModal = () => {
+    if (previewScreenshot && previewScreenshot.startsWith('blob:')) {
+      URL.revokeObjectURL(previewScreenshot);
+    }
+    if (previewDownloadUrl && previewDownloadUrl.startsWith('blob:') && previewDownloadUrl !== previewScreenshot) {
+      URL.revokeObjectURL(previewDownloadUrl);
+    }
+    setPreviewOpen(false);
+    setPreviewScreenshot(null);
+    setPreviewDownloadUrl(null);
+    setScreenshotError(null);
+    setImgError(false);
+  };
+
+  const prepareScreenshotForDisplay = async (rawUrl: string, cadetName: string) => {
+    const safeName = cadetName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    if (!rawUrl.startsWith('data:')) {
+      setPreviewScreenshot(rawUrl);
+      setPreviewDownloadUrl(rawUrl);
+      setPreviewFileName(`${safeName}-proof.jpg`);
+      return;
+    }
+
+    const rawBlob = dataUrlToBlob(rawUrl);
+    const rawBlobUrl = URL.createObjectURL(rawBlob);
+    const ext = rawBlob.type.split('/')[1] || 'jpg';
+    setPreviewDownloadUrl(rawBlobUrl);
+    setPreviewFileName(`${safeName}-proof.${ext}`);
+
+    // Browsers like Chrome/Edge cannot render HEIC/HEIF natively; convert to JPEG
+    if (rawBlob.type === 'image/heic' || rawBlob.type === 'image/heif' || rawUrl.startsWith('data:image/heic') || rawUrl.startsWith('data:image/heif')) {
+      try {
+        const heic2any = (await import('heic2any')).default;
+        const converted = await heic2any({
+          blob: rawBlob,
+          toType: 'image/jpeg',
+          quality: 0.85,
+        });
+        const jpegBlob = Array.isArray(converted) ? converted[0] : converted;
+        const jpegUrl = URL.createObjectURL(jpegBlob);
+        setPreviewScreenshot(jpegUrl);
+        return;
+      } catch (convErr) {
+        console.warn('HEIC conversion failed, falling back to download:', convErr);
+        setImgError(true);
+        setPreviewScreenshot(rawBlobUrl);
+        return;
+      }
+    }
+
+    setPreviewScreenshot(rawBlobUrl);
+  };
+
   const handleViewScreenshot = async (record: RefundRequestRecord) => {
     setPreviewOpen(true);
     setScreenshotError(null);
+    setImgError(false);
+    setPreviewScreenshot(null);
+    setPreviewDownloadUrl(null);
+
     if (record.screenshotUrl) {
-      setPreviewScreenshot(record.screenshotUrl);
+      setLoadingScreenshot(true);
+      await prepareScreenshotForDisplay(record.screenshotUrl, record.name);
       setLoadingScreenshot(false);
       return;
     }
 
     try {
-      setPreviewScreenshot(null);
       setLoadingScreenshot(true);
       const res = await adminService.getRefundScreenshot(record._id);
       if (res?.success && res.screenshotUrl) {
-        setPreviewScreenshot(res.screenshotUrl);
+        await prepareScreenshotForDisplay(res.screenshotUrl, record.name);
       } else {
         setScreenshotError('Screenshot not found.');
       }
@@ -457,33 +530,66 @@ export default function RefundsManager() {
 
       {/* Image Preview Modal */}
       {previewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md">
-          <div className="relative max-w-3xl w-full max-h-[90vh] flex flex-col items-center">
-            <button
-              onClick={() => {
-                setPreviewOpen(false);
-                setPreviewScreenshot(null);
-                setScreenshotError(null);
-              }}
-              className="absolute -top-10 right-0 text-white bg-gray-800 hover:bg-crew-red px-3 py-1 rounded-full text-xs font-mono font-bold cursor-pointer"
-            >
-              ✕ CLOSE
-            </button>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md"
+          onClick={closePreviewModal}
+        >
+          <div
+            className="relative max-w-3xl w-full max-h-[90vh] flex flex-col items-center bg-gray-950/90 border border-gray-800 rounded-2xl p-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full flex items-center justify-between mb-3 pb-2 border-b border-gray-800">
+              <span className="text-xs font-mono text-gray-300 font-bold">PAYMENT PROOF PREVIEW</span>
+              <div className="flex items-center gap-2">
+                {previewDownloadUrl && (
+                  <a
+                    href={previewDownloadUrl}
+                    download={previewFileName}
+                    className="text-crew-cyan bg-cyan-950/60 hover:bg-cyan-900 border border-crew-cyan/40 px-3 py-1 rounded-full text-xs font-mono font-bold"
+                  >
+                    ⬇ DOWNLOAD
+                  </a>
+                )}
+                <button
+                  onClick={closePreviewModal}
+                  className="text-white bg-gray-800 hover:bg-crew-red px-3 py-1 rounded-full text-xs font-mono font-bold cursor-pointer"
+                >
+                  ✕ CLOSE
+                </button>
+              </div>
+            </div>
+
             {loadingScreenshot ? (
-              <div className="bg-gray-900 border border-gray-700 rounded-2xl p-10 text-center space-y-3">
+              <div className="p-12 text-center space-y-3">
                 <div className="w-8 h-8 border-2 border-crew-cyan border-t-transparent rounded-full animate-spin mx-auto" />
                 <p className="text-xs font-mono text-gray-300">Loading payment proof...</p>
               </div>
             ) : screenshotError ? (
-              <div className="bg-red-950/80 border border-crew-red rounded-2xl p-6 text-xs font-mono text-red-200">
+              <div className="bg-red-950/80 border border-crew-red rounded-2xl p-6 text-xs font-mono text-red-200 my-6">
                 ⚠️ {screenshotError}
+              </div>
+            ) : imgError ? (
+              <div className="bg-gray-900 border border-gray-700 rounded-2xl p-8 text-center space-y-3 my-4">
+                <p className="text-xs font-mono text-amber-300">
+                  ⚠️ This image format cannot be previewed directly in this browser.
+                </p>
+                {previewDownloadUrl && (
+                  <a
+                    href={previewDownloadUrl}
+                    download={previewFileName}
+                    className="inline-block bg-crew-cyan text-black font-mono font-bold text-xs px-4 py-2 rounded-xl"
+                  >
+                    ⬇ Download Payment Proof
+                  </a>
+                )}
               </div>
             ) : previewScreenshot ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={previewScreenshot}
                 alt="Payment Proof Full"
-                className="max-h-[82vh] w-auto object-contain rounded-xl border-2 border-gray-700 shadow-2xl"
+                onError={() => setImgError(true)}
+                className="max-h-[76vh] w-auto object-contain rounded-xl border border-gray-800 shadow-2xl"
               />
             ) : null}
           </div>
